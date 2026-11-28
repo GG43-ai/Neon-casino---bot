@@ -1,5 +1,6 @@
 import asyncio
 import colorsys
+import gzip
 import hashlib
 import hmac
 import json
@@ -83,7 +84,33 @@ def _add_cors(resp):
     resp.headers["Access-Control-Allow-Origin"] = "*"
     resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    _maybe_gzip(resp)
     return resp
+
+
+def _maybe_gzip(resp):
+    """Стискаємо текстові/JSON-відповіді gzip'ом, якщо клієнт це підтримує
+    (Accept-Encoding) — для частих /api/-запитів (стан раунду, лідерборд,
+    адмінка) це економить трафік і час на мобільному з'єднанні. Файлові
+    відповіді (send_from_directory, фото аватарок) мають
+    direct_passthrough=True — їх свідомо не чіпаємо, бо /app стискає
+    webapp.html окремо й ефективніше (див. mini_app_page нижче), а фото й
+    так бінарні та вже стиснені (JPEG)."""
+    if resp.direct_passthrough or resp.headers.get("Content-Encoding"):
+        return
+    if "gzip" not in request.headers.get("Accept-Encoding", "").lower():
+        return
+    mimetype = resp.mimetype or ""
+    if not (mimetype.startswith("text/") or mimetype in ("application/json", "application/javascript")):
+        return
+    data = resp.get_data()
+    if len(data) < 500:
+        return
+    resp.set_data(gzip.compress(data, compresslevel=6))
+    resp.headers["Content-Encoding"] = "gzip"
+    resp.headers["Content-Length"] = str(len(resp.get_data()))
+    vary = resp.headers.get("Vary")
+    resp.headers["Vary"] = (vary + ", Accept-Encoding") if vary else "Accept-Encoding"
 
 
 def verify_telegram_init_data(init_data: str, max_age=86400):
@@ -1894,13 +1921,37 @@ def ping():
     return "Bot is alive!", 200
 
 
+_WEBAPP_GZIP_CACHE = {"mtime": None, "raw": None, "gz": None}
+
+
 @app.route("/app")
 def mini_app_page():
     """Отдаёт саму страницу Mini App прямо с этого же сервера — чтобы не
     зависеть от внешнего claude.ai-ссылки. Файл webapp.html должен лежать
-    в той же папке, что и main.py (положите его туда и закоммитьте)."""
+    в той же папке, что и main.py (положите его туда и закоммитьте).
+
+    Файл важить ~300КБ, і Telegram відкриває його заново на кожному старті
+    Mini App — тому віддаємо вже стиснуту gzip-версію (текст стискається в
+    рази), коли клієнт це підтримує, замість просто send_from_directory.
+    Стиснуту копію тримаємо в пам'яті й перераховуємо лише тоді, коли файл
+    на диску реально змінився (mtime) — а не на кожен запит."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return send_from_directory(here, "webapp.html")
+    path = os.path.join(here, "webapp.html")
+    mtime = os.path.getmtime(path)
+    if _WEBAPP_GZIP_CACHE["mtime"] != mtime:
+        with open(path, "rb") as f:
+            raw = f.read()
+        _WEBAPP_GZIP_CACHE["raw"] = raw
+        _WEBAPP_GZIP_CACHE["gz"] = gzip.compress(raw, compresslevel=6)
+        _WEBAPP_GZIP_CACHE["mtime"] = mtime
+
+    if "gzip" in request.headers.get("Accept-Encoding", "").lower():
+        resp = Response(_WEBAPP_GZIP_CACHE["gz"], mimetype="text/html")
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Vary"] = "Accept-Encoding"
+    else:
+        resp = Response(_WEBAPP_GZIP_CACHE["raw"], mimetype="text/html")
+    return resp
 
 
 @app.route("/health")
@@ -1942,9 +1993,17 @@ def telegram_webhook(secret):
 def run_web_server():
     # Render сам передает порт через переменную PORT
     port = int(os.environ.get("PORT", 10000))
-    # threaded=True — иначе Flask обрабатывает запросы по одному: webhook от
-    # Telegram и пинг от UptimeRobot становились в очередь друг за другом.
-    app.run(host='0.0.0.0', port=port, threaded=True)
+    # Werkzeug (app.run) — це dev-сервер, він сам пише в лог
+    # "WARNING: This is a development server", бо не розрахований на
+    # продакшн: немає нормальної черги з'єднань, гірше тримає навантаження,
+    # може непередбачувано поводитись під кількома паралельними гравцями.
+    # waitress — production-grade WSGI-сервер; той самий `python main.py`
+    # запуск на Render, той самий Flask-додаток, просто надійніший і
+    # швидший спосіб його віддавати. threads=8 — із запасом над кількістю
+    # паралельних HTTP-запитів, які реально приходять (webhook + API-поллінг
+    # кількох гравців одночасно).
+    from waitress import serve
+    serve(app, host='0.0.0.0', port=port, threads=8)
 
 # Запускаем веб-сервер в отдельном фоновом потоке
 threading.Thread(target=run_web_server, daemon=True).start()
@@ -2164,6 +2223,13 @@ CREATE TABLE IF NOT EXISTS pending_deposits (
     # Фото чека (file_id у Telegram) — щоб адмін міг глянути квитанцію прямо на
     # сайті, а не лише в чаті бота.
     _db_sync("ALTER TABLE pending_deposits ADD COLUMN IF NOT EXISTS photo_id TEXT DEFAULT ''")
+
+    # Лідерборд (ORDER BY balance DESC LIMIT 10) виконується на кожне
+    # відкриття головної сторінки й в адмінці — без індексу це завжди повний
+    # скан + сортування всієї таблиці users. Статус заявок на поповнення
+    # адмінка фільтрує окремо — теж варто проіндексувати.
+    _db_sync("CREATE INDEX IF NOT EXISTS idx_users_balance ON users (balance DESC)")
+    _db_sync("CREATE INDEX IF NOT EXISTS idx_pending_deposits_status ON pending_deposits (status)")
 
 
 # Виконуємо міграції з повторними спробами: безкоштовний план Supabase/Neon

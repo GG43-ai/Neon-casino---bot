@@ -36,7 +36,14 @@
   :root[data-theme="royal"]{ --pink:#6366f1; --cyan:#fbbf24; --gold:#fcd34d; --violet:#fbbf24; }
   *{box-sizing:inherit;margin:0;padding:0}
   html,body{height:100%}
-  body{background:radial-gradient(ellipse 80% 50% at 50% -10%, #2a123f 0%, var(--bg) 55%);color:var(--text);font-family:'Manrope',sans-serif;overflow-x:hidden}
+  /* Фон ледь помітно "дихає" (зсув позиції того самого градієнта, без
+     нових елементів і z-index) — трохи живіший, преміальніший вигляд,
+     нічого функціонального не чіпає. background-size більший за екран,
+     тому є куди зсуватись background-position. */
+  body{background:radial-gradient(ellipse 80% 50% at 50% -10%, #2a123f 0%, var(--bg) 55%);background-size:140% 140%;background-position:50% 0%;color:var(--text);font-family:'Manrope',sans-serif;overflow-x:hidden;animation:bgDrift 20s ease-in-out infinite alternate}
+  @keyframes bgDrift{0%{background-position:50% 0%}100%{background-position:56% 10%}}
+  body.anim-off{animation:none}
+  @media (prefers-reduced-motion: reduce){body{animation:none}}
   button{font-family:inherit;cursor:pointer;border:none;color:inherit;background:none}
   button:disabled{opacity:.4;cursor:not-allowed}
   svg{display:block}
@@ -47,7 +54,7 @@
   .back{color:var(--dim);font-size:1.2rem;padding:0;display:none;line-height:1}
   .back.show{display:block}
   .chips{display:flex;align-items:center;gap:6px;background:var(--bg2);border:1px solid rgba(255,195,66,.3);border-radius:999px;padding:7px 14px;font-size:.88rem}
-  .chips b{font-family:'Unbounded',sans-serif;color:var(--gold);transition:transform .15s}
+  .chips b{font-family:'Unbounded',sans-serif;color:var(--gold);transition:transform .15s;font-variant-numeric:tabular-nums}
   .chips b.bump{transform:scale(1.2)}
   .banner{background:rgba(255,195,66,.12);border-bottom:1px solid rgba(255,195,66,.25);color:var(--gold);font-size:.74rem;text-align:center;padding:7px 14px;flex:none}
 
@@ -393,7 +400,7 @@
   .avatar span{font-family:'Unbounded',sans-serif;font-weight:800;font-size:1.6rem;color:#180512}
   .pname{font-family:'Unbounded',sans-serif;font-size:.92rem}
   .pbal{text-align:center;padding:24px 0}
-  .pbal .big{font-family:'Unbounded',sans-serif;font-weight:900;font-size:2.6rem;color:var(--gold)}
+  .pbal .big{font-family:'Unbounded',sans-serif;font-weight:900;font-size:2.6rem;color:var(--gold);font-variant-numeric:tabular-nums}
   .pbal .lbl{color:var(--dim);font-size:.84rem;margin-top:4px}
 
   @media (prefers-reduced-motion: reduce){.page{transition:none}.wheel,.coin{transition:none}}
@@ -408,13 +415,14 @@
   .hbalcard{background:linear-gradient(145deg,rgba(255,45,120,.16),rgba(25,232,255,.08));border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:22px 20px;text-align:center;margin-bottom:16px;position:relative;overflow:hidden}
   .hbalcard::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 0%,rgba(255,195,66,.18),transparent 60%)}
   .hbalcard .lbl{color:var(--dim);font-size:.74rem;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;position:relative}
-  .hbalcard .big{font-family:'Unbounded',sans-serif;font-weight:900;font-size:2.3rem;color:var(--gold);position:relative;transition:transform .15s}
+  .hbalcard .big{font-family:'Unbounded',sans-serif;font-weight:900;font-size:2.3rem;color:var(--gold);position:relative;transition:transform .15s;font-variant-numeric:tabular-nums}
   .hbalcard .big.bump{transform:scale(1.08)}
   .hrow2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
   .hcard{background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px}
   .hcard h4{font-family:'Unbounded',sans-serif;font-size:.78rem;margin-bottom:4px}
   .hcard p{color:var(--dim);font-size:.68rem;margin-bottom:10px;min-height:1.6em}
-  .hbtn{display:block;width:100%;border-radius:11px;padding:10px;font-weight:700;font-family:'Unbounded',sans-serif;font-size:.74rem;background:var(--gold);color:#241700;text-align:center}
+  .hbtn{display:block;width:100%;border-radius:11px;padding:10px;font-weight:700;font-family:'Unbounded',sans-serif;font-size:.74rem;background:var(--gold);color:#241700;text-align:center;transition:transform .15s}
+  .hbtn:active{transform:scale(.96)}
   .hbtn:disabled{opacity:.35}
   .hcard.ref .hbtn{background:var(--cyan);color:#05232b}
   .promorow{display:flex;gap:8px}
@@ -1495,7 +1503,20 @@
     var payload = Object.assign({}, body);
     if (tg && tg.initData){ payload.initData = tg.initData; headers["X-Telegram-Init-Data"] = tg.initData; }
     else if (webSession){ payload.webSession = webSession; headers["X-Web-Session"] = webSession; }
-    var res = await fetch(API_BASE + path, {method:"POST", headers:headers, body:JSON.stringify(payload)});
+    // Таймаут на запит: без нього "зависле" мобільне з'єднання тримало б
+    // fetch відкритим нескінченно, і поллінг стану гри (раз/секунду) просто
+    // застряг би на одному запиті назавжди замість піти далі наступним
+    // тіком. Сам запит свідомо НЕ ретраїмо автоматично — тут гроші
+    // (ставка/покупка), і повторний запит після таймауту міг би випадково
+    // продублювати дію, якщо перша насправді вже дійшла до сервера.
+    var controller = new AbortController();
+    var timer = setTimeout(function(){ controller.abort(); }, 15000);
+    var res;
+    try {
+      res = await fetch(API_BASE + path, {method:"POST", headers:headers, body:JSON.stringify(payload), signal: controller.signal});
+    } finally {
+      clearTimeout(timer);
+    }
     var data = await res.json().catch(function(){ return {}; });
     if (!res.ok){
       if (res.status === 401 && !tg){ showGate(); }
