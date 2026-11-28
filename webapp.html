@@ -287,15 +287,23 @@
   .resultpill{margin-top:14px;background:var(--panel);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:7px 16px;font-family:'Unbounded',sans-serif;font-size:.84rem;display:none;align-items:center;gap:8px}
   .resultpill.show{display:inline-flex}
   .resultpill .sw{width:12px;height:12px;border-radius:50%}
-  .numgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:12px;max-height:220px;overflow-y:auto}
-  .numbtn{aspect-ratio:1;border-radius:8px;font-size:.72rem;font-weight:700;border:2px solid transparent;display:flex;align-items:center;justify-content:center;color:#fff}
-  .numbtn.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.3) inset}
+  .numgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:14px;max-height:220px;overflow-y:auto}
+  /* Та сама "чіп"-мова, що й .crash-preset/.upgstep — заокруглено, рамка в
+     колір акценту на виборі, м'яке світіння замість різкого білого канту. */
+  .numbtn{aspect-ratio:1;border-radius:10px;font-size:.72rem;font-weight:700;border:1px solid rgba(255,255,255,.1);
+    display:flex;align-items:center;justify-content:center;color:#fff;transition:transform .15s,box-shadow .15s,border-color .15s}
+  .numbtn:active{transform:scale(.88)}
+  .numbtn.sel{border-color:var(--violet);box-shadow:inset 0 0 0 1px var(--violet),0 0 12px rgba(180,123,255,.45)}
   .nb-red{background:rgba(255,59,59,.35)} .nb-black{background:rgba(255,255,255,.08)} .nb-green{background:rgba(43,255,163,.3)}
   .colorpick{display:flex;gap:8px;margin-bottom:14px}
-  .colorbtn{flex:1;padding:10px 0;border-radius:12px;font-family:'Unbounded',sans-serif;font-size:.74rem;font-weight:700;border:2px solid transparent;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--dim)}
-  .colorbtn .dot{width:13px;height:13px;border-radius:50%}
-  .colorbtn.sel{border-color:#fff;color:var(--text)}
-  .cb-red .dot{background:var(--red)} .cb-black .dot{background:#555}
+  .colorbtn{flex:1;padding:13px 0;border-radius:14px;background:var(--bg2);font-family:'Unbounded',sans-serif;font-size:.78rem;
+    font-weight:700;border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:8px;
+    color:var(--dim);transition:transform .15s,box-shadow .15s,border-color .15s,color .15s}
+  .colorbtn:active{transform:scale(.96)}
+  .colorbtn .dot{width:13px;height:13px;border-radius:50%;transition:box-shadow .15s}
+  .colorbtn.sel{border-color:var(--violet);box-shadow:inset 0 0 0 1px var(--violet),0 0 16px rgba(180,123,255,.3);color:var(--text)}
+  .cb-red .dot{background:var(--red)} .cb-black .dot{background:#777}
+  .cb-red.sel .dot{box-shadow:0 0 8px rgba(255,59,59,.9)} .cb-black.sel .dot{box-shadow:0 0 8px rgba(255,255,255,.5)}
 
   /* COINFLIP */
   .coin-wrap{display:flex;justify-content:center;margin-bottom:18px;perspective:600px}
@@ -409,7 +417,7 @@
   body.anim-off .page{transition:none}
   body.anim-off .wheel,body.anim-off .coin{transition:none}
   body.anim-off *{animation-duration:0.001s!important;animation-delay:0s!important}
-  body.anim-off .gcard:active,body.anim-off .hbtn:active,body.anim-off .playbtn:active{transform:none}
+  body.anim-off .gcard:active,body.anim-off .hbtn:active,body.anim-off .playbtn:active,body.anim-off .colorbtn:active,body.anim-off .numbtn:active{transform:none}
 
   /* HOME DASHBOARD */
   .hbalcard{background:linear-gradient(145deg,rgba(255,45,120,.16),rgba(25,232,255,.08));border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:22px 20px;text-align:center;margin-bottom:16px;position:relative;overflow:hidden}
@@ -2979,6 +2987,10 @@
       var b = e.target.closest('.numbtn'); if (!b || spinning) return;
       numChoice = parseInt(b.dataset.num,10); colorChoice = null; parityChoice = null;
       clearOtherPicks('num');
+      // clearOtherPicks лишає цю ж групу як є (except='num') — тож стару
+      // вибрану кнопку ВСЕРЕДИНІ числового поля треба зняти тут окремо,
+      // інакше при зміні вибору світяться одразу дві.
+      numGrid.querySelectorAll('.numbtn.sel').forEach(function(x){ x.classList.remove('sel'); });
       b.classList.add('sel');
       msg.textContent = 'Число '+numChoice+' · x36';
       haptic();
@@ -2988,6 +3000,7 @@
         if (spinning) return;
         colorChoice = b.dataset.color; numChoice = null; parityChoice = null;
         clearOtherPicks('color');
+        document.querySelectorAll('#colorPick [data-color].sel').forEach(function(x){ x.classList.remove('sel'); });
         b.classList.add('sel');
         msg.textContent = (colorChoice==='red'?'Червоне':'Чорне')+' · x2';
         haptic();
@@ -2998,6 +3011,7 @@
         if (spinning) return;
         parityChoice = b.dataset.parity; numChoice = null; colorChoice = null;
         clearOtherPicks('parity');
+        document.querySelectorAll('#parityPick [data-parity].sel').forEach(function(x){ x.classList.remove('sel'); });
         b.classList.add('sel');
         msg.textContent = (parityChoice==='even'?'Парне':'Непарне')+' · x2';
         haptic();
