@@ -75,6 +75,20 @@
   .sign{font-family:'Unbounded',sans-serif;font-weight:900;font-size:clamp(1.8rem,8.5vw,2.4rem);line-height:1.02;letter-spacing:-0.01em;text-transform:uppercase;text-align:center}
   .sign .pink{color:var(--pink)} .sign .cyan{color:var(--cyan)}
   .glow{text-shadow:0 0 8px currentColor,0 0 20px currentColor,0 0 42px currentColor}
+  /* "Aurora text" (у стилі Magic UI Aurora Text / Animated Gradient Text) —
+     бренд-напис переливається тими самими кольорами теми, що й решта
+     застосунку (--pink/--violet/--cyan/--gold), тож під будь-яку з 10 тем
+     виглядає доречно, а не як чужорідна вставка. */
+  .sign.aurora .pink,.sign.aurora .cyan{
+    background:linear-gradient(90deg,var(--pink),var(--violet),var(--cyan),var(--gold),var(--pink));
+    background-size:300% 100%;-webkit-background-clip:text;background-clip:text;
+    color:transparent;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 12px var(--violet));
+    animation:auroraFlow 6s linear infinite;
+  }
+  @keyframes auroraFlow{0%{background-position:0% 50%}100%{background-position:300% 50%}}
+  body.anim-off .sign.aurora .pink,body.anim-off .sign.aurora .cyan{animation:none}
+  @media (prefers-reduced-motion:reduce){.sign.aurora .pink,.sign.aurora .cyan{animation:none}}
   .tagline{text-align:center;color:var(--dim);font-size:.88rem;margin:10px 0 28px}
   .bigcta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:var(--pink);color:#180512;font-family:'Unbounded',sans-serif;font-weight:700;font-size:.92rem;padding:16px;border-radius:16px;box-shadow:0 0 30px rgba(255,45,120,.4)}
   .bigcta svg{width:19px;height:19px;stroke:#180512}
@@ -420,7 +434,20 @@
   body.anim-off .gcard:active,body.anim-off .hbtn:active,body.anim-off .playbtn:active,body.anim-off .colorbtn:active,body.anim-off .numbtn:active{transform:none}
 
   /* HOME DASHBOARD */
-  .hbalcard{background:linear-gradient(145deg,rgba(255,45,120,.16),rgba(25,232,255,.08));border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:22px 20px;text-align:center;margin-bottom:16px;position:relative;overflow:hidden}
+  /* "Neon gradient card" (у стилі Magic UI) — тонке кільце навколо головної
+     картки балансу повільно переливається кольорами поточної теми.
+     box-shadow мальується ПОЗА рамкою елемента, тому overflow:hidden (він
+     потрібен для внутрішнього radial-gradient-відблиску нижче) його не
+     обрізає — ніяких додаткових елементів/розмітки не треба. */
+  .hbalcard{background:linear-gradient(145deg,rgba(255,45,120,.16),rgba(25,232,255,.08));border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:22px 20px;text-align:center;margin-bottom:16px;position:relative;overflow:hidden;animation:neonRing 7s linear infinite}
+  @keyframes neonRing{
+    0%,100%{box-shadow:0 0 0 1px var(--pink),0 0 24px color-mix(in srgb,var(--pink) 45%,transparent)}
+    25%{box-shadow:0 0 0 1px var(--violet),0 0 24px color-mix(in srgb,var(--violet) 45%,transparent)}
+    50%{box-shadow:0 0 0 1px var(--cyan),0 0 24px color-mix(in srgb,var(--cyan) 45%,transparent)}
+    75%{box-shadow:0 0 0 1px var(--gold),0 0 24px color-mix(in srgb,var(--gold) 45%,transparent)}
+  }
+  body.anim-off .hbalcard{animation:none;box-shadow:0 0 0 1px var(--pink),0 0 18px color-mix(in srgb,var(--pink) 30%,transparent)}
+  @media (prefers-reduced-motion:reduce){.hbalcard{animation:none}}
   .hbalcard::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 0%,rgba(255,195,66,.18),transparent 60%)}
   .hbalcard .lbl{color:var(--dim);font-size:.74rem;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;position:relative}
   .hbalcard .big{font-family:'Unbounded',sans-serif;font-weight:900;font-size:2.3rem;color:var(--gold);position:relative;transition:transform .15s;font-variant-numeric:tabular-nums}
@@ -429,9 +456,18 @@
   .hcard{background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px}
   .hcard h4{font-family:'Unbounded',sans-serif;font-size:.78rem;margin-bottom:4px}
   .hcard p{color:var(--dim);font-size:.68rem;margin-bottom:10px;min-height:1.6em}
-  .hbtn{display:block;width:100%;border-radius:11px;padding:10px;font-weight:700;font-family:'Unbounded',sans-serif;font-size:.74rem;background:var(--gold);color:#241700;text-align:center;transition:transform .15s}
+  /* "Shimmer button" (у стилі Magic UI Shimmer/Shiny Button) — смужка
+     світла раз на кілька секунд пробігає по кнопці й ховається за межами,
+     весь інший час кнопка виглядає звично. */
+  .hbtn{display:block;width:100%;border-radius:11px;padding:10px;font-weight:700;font-family:'Unbounded',sans-serif;font-size:.74rem;background:var(--gold);color:#241700;text-align:center;transition:transform .15s;position:relative;overflow:hidden}
   .hbtn:active{transform:scale(.96)}
   .hbtn:disabled{opacity:.35}
+  .hbtn::after{content:'';position:absolute;top:0;left:-60%;width:40%;height:100%;
+    background:linear-gradient(115deg,transparent 0%,rgba(255,255,255,.65) 50%,transparent 100%);
+    transform:skewX(-20deg);animation:shimmerSweep 3.4s ease-in-out infinite}
+  @keyframes shimmerSweep{0%{left:-60%}55%,100%{left:140%}}
+  body.anim-off .hbtn::after{display:none}
+  @media (prefers-reduced-motion:reduce){.hbtn::after{display:none}}
   .hcard.ref .hbtn{background:var(--cyan);color:#05232b}
   .promorow{display:flex;gap:8px}
   .promorow input{flex:1;min-width:0;background:var(--bg2);border:1px solid rgba(255,255,255,.1);border-radius:11px;padding:10px 12px;color:var(--text);font-size:.8rem;text-transform:uppercase}
@@ -648,7 +684,7 @@
 <body>
 
 <div id="loginGate" style="display:none">
-  <div class="sign glow" style="font-size:clamp(1.5rem,7vw,2rem)"><span class="pink">NEON</span> <span class="cyan">CASINO</span></div>
+  <div class="sign glow aurora" style="font-size:clamp(1.5rem,7vw,2rem)"><span class="pink">NEON</span> <span class="cyan">CASINO</span></div>
   <p class="tagline">Щоб грати на реальний баланс — увійди через бота</p>
   <button class="loginbtn" id="gateLoginBtn">
     <svg viewBox="0 0 24 24" class="ic"><path d="M21 3L3 10l6 2m12-9l-5 18-6-7m11-11L10 14"/></svg>
@@ -672,7 +708,7 @@
 
     <section class="page active" data-page="home">
       <div class="pagebody">
-        <div class="sign glow" style="font-size:clamp(1.3rem,6.5vw,1.8rem);margin-bottom:2px"><span class="pink">NEON</span> <span class="cyan">CASINO</span></div>
+        <div class="sign glow aurora" style="font-size:clamp(1.3rem,6.5vw,1.8rem);margin-bottom:2px"><span class="pink">NEON</span> <span class="cyan">CASINO</span></div>
         <p class="tagline" style="margin-bottom:16px">Дев'ять ігор, один баланс</p>
 
         <div class="hbalcard">
